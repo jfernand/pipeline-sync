@@ -7,4 +7,5 @@ pub mod mmr_v2;
 pub mod mmr_v2_sync;
 pub mod protocol;
 pub mod sha256;
+pub mod sync_log;
 pub mod sync_ticket;
