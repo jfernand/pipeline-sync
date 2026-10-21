@@ -1,0 +1,25 @@
+# Runs every test on every push to master and every pull request: the unit tests, the envelope
+# vectors shared with the Pipeline app, and the sync integration test's driver (interop/), which
+# runs the Rust test executable on every fixture (PL-025, design step 3).
+name: Test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # The repo's rust-toolchain.toml pins a Linux-hosted nightly for the embedded work; the crates
+  # build and test on stable.
+  RUSTUP_TOOLCHAIN: "1.98.0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: cargo test
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: cargo test --workspace
