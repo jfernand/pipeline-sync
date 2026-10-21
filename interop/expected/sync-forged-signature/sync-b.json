@@ -1,0 +1,26 @@
+{
+  "device": "b",
+  "deviceId": "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f",
+  "vector": {},
+  "chains": {},
+  "diverged": false,
+  "frontier": [],
+  "errors": [],
+  "rounds": [
+    {
+      "round": 0,
+      "comparison": "Behind",
+      "received": 0,
+      "sent": 0,
+      "error": {
+        "kind": "signature",
+        "device": null,
+        "sequence": null,
+        "hash": "5d29e502dd24b63f6ede130c6a44f54618b9cfb723093aca6cca6698a4a41b5c",
+        "peerVersion": null,
+        "detail": null
+      },
+      "diverged": false
+    }
+  ]
+}

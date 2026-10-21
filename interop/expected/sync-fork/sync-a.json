@@ -1,0 +1,38 @@
+{
+  "device": "a",
+  "deviceId": "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e",
+  "vector": {
+    "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e": {
+      "sequence": 1,
+      "hash": "3a0d31f5bebb510d70e0f4d6e8c108f47e0f56f5dd558db53d4281ada2433605"
+    }
+  },
+  "chains": {
+    "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e": [
+      "bb5d40c67e31b7244c095327e71eae89d014df86e68c3fb4de60babc6c814cc7",
+      "3a0d31f5bebb510d70e0f4d6e8c108f47e0f56f5dd558db53d4281ada2433605"
+    ]
+  },
+  "diverged": false,
+  "frontier": [
+    "3a0d31f5bebb510d70e0f4d6e8c108f47e0f56f5dd558db53d4281ada2433605"
+  ],
+  "errors": [],
+  "rounds": [
+    {
+      "round": 0,
+      "comparison": "Forked",
+      "received": 0,
+      "sent": 0,
+      "error": {
+        "kind": "forked",
+        "device": "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e",
+        "sequence": 1,
+        "hash": null,
+        "peerVersion": null,
+        "detail": null
+      },
+      "diverged": false
+    }
+  ]
+}

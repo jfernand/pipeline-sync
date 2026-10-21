@@ -1,0 +1,77 @@
+{
+  "description": "a, restored from an old backup, wrote over its event 1, which b holds: a hard error on both sides, found before anything is fetched.",
+  "devices": {
+    "a": {
+      "id": "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e",
+      "secret": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    "b": {
+      "id": "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f",
+      "secret": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "exchange": {
+        "devices": [
+          "a",
+          "b"
+        ]
+      }
+    },
+    {
+      "fork": {
+        "device": "a",
+        "sequence": 1
+      }
+    }
+  ],
+  "sync": {
+    "pair": [
+      "a",
+      "b"
+    ],
+    "rounds": 1,
+    "args": {},
+    "expect": {
+      "a": {
+        "sequences": {
+          "a": 1,
+          "b": null
+        },
+        "rounds": [
+          {
+            "comparison": "Forked",
+            "received": 0,
+            "sent": 0,
+            "error": "forked"
+          }
+        ]
+      },
+      "b": {
+        "sequences": {
+          "a": 1,
+          "b": null
+        },
+        "rounds": [
+          {
+            "comparison": "Forked",
+            "received": 0,
+            "sent": 0,
+            "error": "forked"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "description": "a's event 1 is signed with b's key; b refuses the batch.",
+  "devices": {
+    "a": {
+      "id": "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e",
+      "secret": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    "b": {
+      "id": "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f",
+      "secret": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "forgeSignature": {
+        "holder": "a",
+        "device": "a",
+        "sequence": 1,
+        "signer": "b"
+      }
+    }
+  ],
+  "sync": {
+    "pair": [
+      "a",
+      "b"
+    ],
+    "rounds": 1,
+    "args": {},
+    "expect": {
+      "a": {
+        "rounds": [
+          {
+            "comparison": "Ahead",
+            "received": 0,
+            "sent": 2,
+            "error": null
+          }
+        ]
+      },
+      "b": {
+        "sequences": {
+          "a": null,
+          "b": null
+        },
+        "rounds": [
+          {
+            "comparison": "Behind",
+            "received": 0,
+            "sent": 0,
+            "error": "signature"
+          }
+        ]
+      }
+    }
+  }
+}

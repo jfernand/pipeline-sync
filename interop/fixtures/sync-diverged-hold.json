@@ -1,0 +1,90 @@
+{
+  "description": "Both wrote apart. Holding, each fetches and holds the other's event and stays diverged; a second round finds them in sync but still diverged.",
+  "devices": {
+    "a": {
+      "id": "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e",
+      "secret": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    "b": {
+      "id": "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f",
+      "secret": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "exchange": {
+        "devices": [
+          "a",
+          "b"
+        ]
+      }
+    },
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "write": {
+        "device": "b"
+      }
+    }
+  ],
+  "sync": {
+    "pair": [
+      "a",
+      "b"
+    ],
+    "rounds": 2,
+    "args": {},
+    "expect": {
+      "a": {
+        "sequences": {
+          "a": 1,
+          "b": 0
+        },
+        "diverged": true,
+        "rounds": [
+          {
+            "comparison": "Diverged",
+            "received": 1,
+            "sent": 1,
+            "error": null
+          },
+          {
+            "comparison": "InSync",
+            "received": 0,
+            "sent": 0,
+            "error": null
+          }
+        ]
+      },
+      "b": {
+        "sequences": {
+          "a": 1,
+          "b": 0
+        },
+        "diverged": true,
+        "rounds": [
+          {
+            "comparison": "Diverged",
+            "received": 1,
+            "sent": 1,
+            "error": null
+          },
+          {
+            "comparison": "InSync",
+            "received": 0,
+            "sent": 0,
+            "error": null
+          }
+        ]
+      }
+    }
+  }
+}

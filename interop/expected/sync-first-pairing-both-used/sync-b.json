@@ -1,0 +1,40 @@
+{
+  "device": "b",
+  "deviceId": "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f",
+  "vector": {
+    "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e": {
+      "sequence": 1,
+      "hash": "5d29e502dd24b63f6ede130c6a44f54618b9cfb723093aca6cca6698a4a41b5c"
+    },
+    "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f": {
+      "sequence": 1,
+      "hash": "0dd0a99d27cb54144a6eb53731007cc373c0f7d895399f23558834564acd54f5"
+    }
+  },
+  "chains": {
+    "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e": [
+      "bb5d40c67e31b7244c095327e71eae89d014df86e68c3fb4de60babc6c814cc7",
+      "5d29e502dd24b63f6ede130c6a44f54618b9cfb723093aca6cca6698a4a41b5c"
+    ],
+    "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f": [
+      "6249b69c67ec5b54f77eb5785324307a52ffaab338a074dd53cefb01bae84874",
+      "0dd0a99d27cb54144a6eb53731007cc373c0f7d895399f23558834564acd54f5"
+    ]
+  },
+  "diverged": true,
+  "frontier": [
+    "5d29e502dd24b63f6ede130c6a44f54618b9cfb723093aca6cca6698a4a41b5c",
+    "0dd0a99d27cb54144a6eb53731007cc373c0f7d895399f23558834564acd54f5"
+  ],
+  "errors": [],
+  "rounds": [
+    {
+      "round": 0,
+      "comparison": "Diverged",
+      "received": 2,
+      "sent": 2,
+      "error": null,
+      "diverged": true
+    }
+  ]
+}

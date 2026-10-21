@@ -1,7 +1,9 @@
-//! The driver of the sync integration test (PL-025, design § Integration test), at step 3: no
-//! network yet. It runs a test executable on every fixture in `interop/fixtures`, once for each of
-//! the fixture's devices, and checks what it reports against the fixture's expectations and
-//! against the golden copy in `interop/expected`. Then it does the same over generated histories.
+//! The driver of the sync integration test (PL-025, design § Integration test). It runs a test
+//! executable on every fixture in `interop/fixtures`, once for each of the fixture's devices, and
+//! checks what it reports against the fixture's expectations and against the golden copy in
+//! `interop/expected`; then the same over generated histories (step 3). A fixture with a `sync`
+//! block is also run over loopback, by two executables that sync, once with each of the pair
+//! dialing (step 4).
 //!
 //! The executable is this crate's `sync-test-node` unless `INTEROP_NODE` names another command
 //! (split on whitespace), which is how the app's Kotlin executable is held to the same results.
@@ -9,8 +11,8 @@
 //! `BLESS=1 cargo test -p broadcast --test interop`.
 
 use broadcast::envelope::DeviceId;
-use broadcast::fixture::{Expectation, Fixture, NodeResult};
-use broadcast::sync_log::{Comparison, compare};
+use broadcast::fixture::{Expectation, Fixture, NodeResult, comparison_name};
+use broadcast::sync_log::compare;
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -56,16 +58,6 @@ fn run(path: &Path, name: &str, device: &str) -> (NodeResult, String) {
     (serde_json::from_str(&text).unwrap_or_else(|e| panic!("{name} as {device}: result.json: {e}")), text)
 }
 
-fn comparison_name(comparison: &Comparison) -> &'static str {
-    match comparison {
-        Comparison::InSync => "InSync",
-        Comparison::Behind => "Behind",
-        Comparison::Ahead => "Ahead",
-        Comparison::Diverged => "Diverged",
-        Comparison::Forked { .. } => "Forked",
-    }
-}
-
 /// Checks one device's result against what its fixture expects of it.
 fn check(fixture: &Fixture, name: &str, device: &str, result: &NodeResult, expectation: &Expectation) {
     let at = format!("{name} as {device}");
@@ -87,6 +79,24 @@ fn check(fixture: &Fixture, name: &str, device: &str, result: &NodeResult, expec
     }
     let kinds: Vec<&str> = result.errors.iter().map(|e| e.kind.as_str()).collect();
     assert_eq!(kinds, expectation.errors.iter().map(String::as_str).collect::<Vec<_>>(), "{at}: errors");
+    if let Some(rounds) = &expectation.rounds {
+        assert_eq!(result.rounds.len(), rounds.len(), "{at}: rounds");
+        for (index, (actual, wanted)) in result.rounds.iter().zip(rounds).enumerate() {
+            let at = format!("{at}, round {index}");
+            if let Some(comparison) = &wanted.comparison {
+                assert_eq!(actual.comparison.as_ref(), Some(comparison), "{at}: comparison");
+            }
+            if let Some(received) = wanted.received {
+                assert_eq!(actual.received, received, "{at}: received");
+            }
+            if let Some(sent) = wanted.sent {
+                assert_eq!(actual.sent, sent, "{at}: sent");
+            }
+            if let Some(error) = &wanted.error {
+                assert_eq!(actual.error.as_ref().map(|e| &e.kind), error.as_ref(), "{at}: error {:?}", actual.error);
+            }
+        }
+    }
     for (owner, hashes) in &result.chains {
         assert_eq!(hashes.last(), result.vector.0.get(owner).map(|entry| &entry.hash), "{at}: the vector names each chain's last event");
     }
@@ -196,4 +206,102 @@ fn generated_histories_compare_as_their_writes_say() {
             }
         }
     }
+}
+
+fn fixtures() -> Vec<(String, PathBuf, Fixture)> {
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(interop().join("fixtures"))
+        .expect("interop/fixtures")
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .collect();
+    paths.sort();
+    paths
+        .into_iter()
+        .map(|path| {
+            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let fixture = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap_or_else(|e| panic!("{name}: {e}"));
+            (name, path, fixture)
+        })
+        .collect()
+}
+
+/// Two executables, `listener` waiting and `dialer` connecting, syncing over loopback; returns
+/// both results by device name.
+fn sync_pair(path: &Path, name: &str, fixture: &Fixture, dialer: &str, listener: &str) -> BTreeMap<String, (NodeResult, String)> {
+    let run = fixture.sync.as_ref().unwrap();
+    let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("interop-sync").join(name).join(format!("{dialer}-dials"));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    let addr_file = base.join("addr.json");
+    let spawn = |device: &str, role: &str| {
+        let command = node();
+        let mut process = Command::new(&command[0]);
+        process
+            .args(&command[1..])
+            .arg("--dir")
+            .arg(base.join(device))
+            .arg("--fixture")
+            .arg(path)
+            .arg("--device")
+            .arg(device)
+            .arg(role)
+            .arg("--addr-file")
+            .arg(&addr_file)
+            .arg("--rounds")
+            .arg(run.rounds.to_string())
+            .args(run.args.get(device).into_iter().flatten())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        process.spawn().expect("the test executable starts")
+    };
+    let listening = spawn(listener, "--listen");
+    let dialing = spawn(dialer, "--dial");
+    for (device, process) in [(dialer, dialing), (listener, listening)] {
+        let output = process.wait_with_output().unwrap();
+        assert!(
+            output.status.success(),
+            "{name}, {dialer} dialing, as {device}: exit {}\n{}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    [dialer, listener]
+        .into_iter()
+        .map(|device| {
+            let text = std::fs::read_to_string(base.join(device).join("result.json")).expect("result.json");
+            let result = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{name} as {device}: {e}"));
+            (device.to_string(), (result, text))
+        })
+        .collect()
+}
+
+#[test]
+fn every_sync_fixture_syncs_as_it_expects_with_either_side_dialing() {
+    let mut stale = Vec::new();
+    let mut ran = 0;
+    for (name, path, fixture) in fixtures() {
+        let Some(run) = &fixture.sync else { continue };
+        let (first, second) = (&run.pair.0, &run.pair.1);
+        let one_way = sync_pair(&path, &name, &fixture, first, second);
+        let other_way = sync_pair(&path, &name, &fixture, second, first);
+        for (device, (result, text)) in &one_way {
+            let expectation = run.expect.get(device).cloned().unwrap_or_default();
+            check(&fixture, &format!("{name} after syncing"), device, result, &expectation);
+            assert_eq!(result.rounds.len(), run.rounds, "{name} as {device}: rounds run");
+            let (_, other_text) = &other_way[device];
+            assert_eq!(text, other_text, "{name} as {device}: which side dials makes no difference");
+            let golden = interop().join("expected").join(&name).join(format!("sync-{device}.json"));
+            if blessing() {
+                std::fs::create_dir_all(golden.parent().unwrap()).unwrap();
+                std::fs::write(&golden, text).unwrap();
+            }
+            match std::fs::read_to_string(&golden) {
+                Ok(expected) if &expected == text => {}
+                _ => stale.push(format!("{name}/sync-{device}")),
+            }
+        }
+        ran += 1;
+    }
+    assert!(ran > 0, "no fixture has a sync block");
+    assert!(stale.is_empty(), "results differ from interop/expected (regenerate with BLESS=1 if deliberate): {stale:?}");
 }

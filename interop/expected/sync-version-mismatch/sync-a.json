@@ -1,0 +1,37 @@
+{
+  "device": "a",
+  "deviceId": "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e",
+  "vector": {
+    "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e": {
+      "sequence": 0,
+      "hash": "bb5d40c67e31b7244c095327e71eae89d014df86e68c3fb4de60babc6c814cc7"
+    }
+  },
+  "chains": {
+    "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e": [
+      "bb5d40c67e31b7244c095327e71eae89d014df86e68c3fb4de60babc6c814cc7"
+    ]
+  },
+  "diverged": false,
+  "frontier": [
+    "bb5d40c67e31b7244c095327e71eae89d014df86e68c3fb4de60babc6c814cc7"
+  ],
+  "errors": [],
+  "rounds": [
+    {
+      "round": 0,
+      "comparison": null,
+      "received": 0,
+      "sent": 0,
+      "error": {
+        "kind": "version",
+        "device": null,
+        "sequence": null,
+        "hash": null,
+        "peerVersion": 1,
+        "detail": null
+      },
+      "diverged": false
+    }
+  ]
+}

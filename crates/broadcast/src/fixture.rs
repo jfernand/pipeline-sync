@@ -36,6 +36,49 @@ pub struct Fixture {
     /// [`Comparison`](crate::sync_log::Comparison)'s variant name.
     #[serde(default)]
     pub comparisons: Vec<(String, String, String)>,
+    /// Run over the network too (step 4): the driver loads it into two executables, which sync.
+    #[serde(default)]
+    pub sync: Option<SyncRun>,
+}
+
+/// How the driver syncs two of a fixture's devices, and what each must report afterwards.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SyncRun {
+    /// The two devices, by name. Each run is repeated with each of them dialing.
+    pub pair: (String, String),
+    #[serde(default = "one")]
+    pub rounds: usize,
+    /// Extra arguments for a device's executable, by name: its faults.
+    #[serde(default)]
+    pub args: BTreeMap<String, Vec<String>>,
+    /// What each device's log and rounds must look like once both have exited.
+    #[serde(default)]
+    pub expect: BTreeMap<String, Expectation>,
+}
+
+fn one() -> usize {
+    1
+}
+
+/// What one round must report, from one side. Fields left out aren't checked.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RoundExpectation {
+    #[serde(default)]
+    pub comparison: Option<String>,
+    #[serde(default)]
+    pub received: Option<usize>,
+    #[serde(default)]
+    pub sent: Option<usize>,
+    /// The error's kind; `null` for none. Not checked when left out.
+    #[serde(default, deserialize_with = "present")]
+    pub error: Option<Option<String>>,
+}
+
+/// Tells a field given as `null` from one left out.
+fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(deserializer).map(Some)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -102,6 +145,9 @@ pub struct Expectation {
     /// The kinds of the errors its sends reported, in order. None when left out.
     #[serde(default)]
     pub errors: Vec<String>,
+    /// Each round's report, in order (sync runs only).
+    #[serde(default)]
+    pub rounds: Option<Vec<RoundExpectation>>,
 }
 
 /// What a test executable reports about the log it holds, written to `result.json`.
@@ -116,6 +162,70 @@ pub struct NodeResult {
     pub diverged: bool,
     pub frontier: Vec<Hash>,
     pub errors: Vec<ReportedError>,
+    /// Each sync round, in order; none for a load without a network.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rounds: Vec<RoundReport>,
+}
+
+/// One sync exchange, from this side.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoundReport {
+    pub round: usize,
+    /// [`Comparison`](crate::sync_log::Comparison)'s variant name, once both vectors were read.
+    pub comparison: Option<String>,
+    pub received: usize,
+    pub sent: usize,
+    pub error: Option<SyncErrorReport>,
+    /// Whether the log is diverged after the round.
+    pub diverged: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncErrorReport {
+    /// One of [`ReportedError`]'s kinds, or `forked`, `version`, `interrupted`, `dropped`,
+    /// `protocol`, `connect` or `timeout`.
+    pub kind: String,
+    pub device: Option<DeviceId>,
+    pub sequence: Option<u64>,
+    pub hash: Option<Hash>,
+    pub peer_version: Option<u32>,
+    pub detail: Option<String>,
+}
+
+impl SyncErrorReport {
+    pub fn kind(kind: &str, detail: Option<String>) -> Self {
+        Self { kind: kind.into(), device: None, sequence: None, hash: None, peer_version: None, detail }
+    }
+
+    pub fn new(error: &crate::session::SyncError) -> Self {
+        use crate::session::SyncError;
+        match error {
+            SyncError::Append(error) => {
+                let reported = ReportedError::new(0, error);
+                Self { kind: reported.kind, device: reported.device, sequence: reported.sequence, hash: reported.hash, peer_version: None, detail: None }
+            }
+            SyncError::Forked { device, sequence } => {
+                Self { device: Some(device.clone()), sequence: Some(*sequence), ..Self::kind("forked", None) }
+            }
+            SyncError::Version { peer } => Self { peer_version: Some(*peer), ..Self::kind("version", None) },
+            SyncError::Interrupted => Self::kind("interrupted", None),
+            SyncError::Dropped => Self::kind("dropped", None),
+            SyncError::Protocol(detail) => Self::kind("protocol", Some(detail.clone())),
+        }
+    }
+}
+
+pub fn comparison_name(comparison: &crate::sync_log::Comparison) -> &'static str {
+    use crate::sync_log::Comparison;
+    match comparison {
+        Comparison::InSync => "InSync",
+        Comparison::Behind => "Behind",
+        Comparison::Ahead => "Ahead",
+        Comparison::Diverged => "Diverged",
+        Comparison::Forked { .. } => "Forked",
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -176,7 +286,7 @@ impl Fixture {
         }
     }
 
-    fn secret(&self, name: &str) -> Result<SecretKey, FixtureError> {
+    pub fn secret(&self, name: &str) -> Result<SecretKey, FixtureError> {
         let device = self.devices.get(name).ok_or_else(|| FixtureError(format!("no device named {name}")))?;
         let bytes = data_encoding::HEXLOWER
             .decode(device.secret.as_bytes())
@@ -326,6 +436,7 @@ impl Loaded {
             diverged: self.log.is_diverged(),
             frontier: self.log.frontier().into_iter().map(|e| e.hash.clone()).collect(),
             errors: self.errors.clone(),
+            rounds: Vec::new(),
         }
     }
 
