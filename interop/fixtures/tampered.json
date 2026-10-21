@@ -1,0 +1,63 @@
+{
+  "description": "a's copy of its own event 1 has its payload altered after sealing; b refuses it.",
+  "devices": {
+    "a": {
+      "id": "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e",
+      "secret": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    "b": {
+      "id": "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f",
+      "secret": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "tamper": {
+        "holder": "a",
+        "device": "a",
+        "sequence": 1,
+        "payload": "{\"altered\":true}"
+      }
+    },
+    {
+      "send": {
+        "from": "a",
+        "to": "b"
+      }
+    }
+  ],
+  "expect": {
+    "a": {
+      "sequences": {
+        "a": 1,
+        "b": null
+      }
+    },
+    "b": {
+      "sequences": {
+        "a": null,
+        "b": null
+      },
+      "errors": [
+        "contents"
+      ]
+    }
+  },
+  "comparisons": [
+    [
+      "b",
+      "a",
+      "Behind"
+    ]
+  ]
+}

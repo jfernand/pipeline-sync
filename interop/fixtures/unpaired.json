@@ -1,0 +1,53 @@
+{
+  "description": "c, which b never paired with, sends b an event; b refuses it.",
+  "devices": {
+    "b": {
+      "id": "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f",
+      "secret": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+      "pairedWith": []
+    },
+    "c": {
+      "id": "0199f3b4-b03c-7c30-9b4e-5f4e3d2c1b0a",
+      "secret": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+      "pairedWith": [
+        "b"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        "device": "c"
+      }
+    },
+    {
+      "send": {
+        "from": "c",
+        "to": "b"
+      }
+    }
+  ],
+  "expect": {
+    "b": {
+      "sequences": {
+        "b": null,
+        "c": null
+      },
+      "errors": [
+        "unknown-device"
+      ]
+    },
+    "c": {
+      "sequences": {
+        "c": 0
+      }
+    }
+  },
+  "comparisons": [
+    [
+      "b",
+      "c",
+      "Behind"
+    ]
+  ]
+}

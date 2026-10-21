@@ -1,0 +1,66 @@
+{
+  "description": "a's event 1 is left out of a send; b keeps event 0 and can't append event 2.",
+  "devices": {
+    "a": {
+      "id": "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e",
+      "secret": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    "b": {
+      "id": "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f",
+      "secret": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "send": {
+        "from": "a",
+        "to": "b",
+        "skip": [
+          [
+            "a",
+            1
+          ]
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "a": {
+      "sequences": {
+        "a": 2,
+        "b": null
+      }
+    },
+    "b": {
+      "sequences": {
+        "a": 0,
+        "b": null
+      },
+      "errors": [
+        "missing"
+      ]
+    }
+  },
+  "comparisons": [
+    [
+      "b",
+      "a",
+      "Behind"
+    ]
+  ]
+}

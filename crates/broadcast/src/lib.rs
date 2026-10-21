@@ -1,5 +1,6 @@
 pub mod chain;
 pub mod envelope;
+pub mod fixture;
 pub mod merkle;
 pub mod mmr;
 pub mod mmr_sync;

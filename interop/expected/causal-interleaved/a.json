@@ -1,0 +1,33 @@
+{
+  "device": "a",
+  "deviceId": "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e",
+  "vector": {
+    "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e": {
+      "sequence": 3,
+      "hash": "f383b9448bdee20c91e36ad9bee1f252a5d83775a46e1bafb29be3a338121d18"
+    },
+    "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f": {
+      "sequence": 3,
+      "hash": "9fb21e65390d3ec2d25bea2f19dbbb75925313e03380566abd361428cefa2f6c"
+    }
+  },
+  "chains": {
+    "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e": [
+      "bb5d40c67e31b7244c095327e71eae89d014df86e68c3fb4de60babc6c814cc7",
+      "abaca371c5c88515d308d9388cb484bee33455a9284ee9f02e6e821e3a3c34ee",
+      "90b9af04fd402264ef54dff24b6d5ffe38341e4e351035b74aada9a5977fb8a9",
+      "f383b9448bdee20c91e36ad9bee1f252a5d83775a46e1bafb29be3a338121d18"
+    ],
+    "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f": [
+      "107eac649ed486087f67f9257d1cc01c0b098f48d5f51bc2cd981d0b3066fa07",
+      "a3d7f304825c61b30345e2e9d73b5f08218d8b17fd395d09dab41e9b0b5e0acd",
+      "07de852fc2287ad49bc85ff197ba37d5f5438246a4801f92cc84fe29cf68e39b",
+      "9fb21e65390d3ec2d25bea2f19dbbb75925313e03380566abd361428cefa2f6c"
+    ]
+  },
+  "diverged": false,
+  "frontier": [
+    "9fb21e65390d3ec2d25bea2f19dbbb75925313e03380566abd361428cefa2f6c"
+  ],
+  "errors": []
+}

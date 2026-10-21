@@ -1,0 +1,29 @@
+{
+  "device": "a",
+  "deviceId": "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e",
+  "vector": {
+    "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e": {
+      "sequence": 1,
+      "hash": "1da1a9ab756a28360a1448261d142568398783adaadc58b80d8b1aeabdf5f80e"
+    },
+    "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f": {
+      "sequence": 0,
+      "hash": "c7ae83348d9ee54f663de73e40d73934072855d1e5fc3665a1b2c8f6e5535348"
+    }
+  },
+  "chains": {
+    "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e": [
+      "bb5d40c67e31b7244c095327e71eae89d014df86e68c3fb4de60babc6c814cc7",
+      "1da1a9ab756a28360a1448261d142568398783adaadc58b80d8b1aeabdf5f80e"
+    ],
+    "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f": [
+      "c7ae83348d9ee54f663de73e40d73934072855d1e5fc3665a1b2c8f6e5535348"
+    ]
+  },
+  "diverged": true,
+  "frontier": [
+    "1da1a9ab756a28360a1448261d142568398783adaadc58b80d8b1aeabdf5f80e",
+    "c7ae83348d9ee54f663de73e40d73934072855d1e5fc3665a1b2c8f6e5535348"
+  ],
+  "errors": []
+}

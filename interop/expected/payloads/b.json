@@ -1,0 +1,22 @@
+{
+  "device": "b",
+  "deviceId": "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f",
+  "vector": {
+    "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e": {
+      "sequence": 2,
+      "hash": "62607e21ba8cf75628c8c59726d3b4a7237e013b7102100616ae9732329b5f84"
+    }
+  },
+  "chains": {
+    "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e": [
+      "e1d72c9ded64a8de7f8ef656357b8c8d33b144b6e2873c74ea18bc2275e4eafa",
+      "f5e111bbd548922b959d6e271c23e05a7b0135f159a1182a5bd0b4272dee3c77",
+      "62607e21ba8cf75628c8c59726d3b4a7237e013b7102100616ae9732329b5f84"
+    ]
+  },
+  "diverged": false,
+  "frontier": [
+    "62607e21ba8cf75628c8c59726d3b4a7237e013b7102100616ae9732329b5f84"
+  ],
+  "errors": []
+}

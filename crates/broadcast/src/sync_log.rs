@@ -266,6 +266,32 @@ impl SyncLog {
         if none_own { Ok(Position::Next) } else { Err(AppendError::NotAContinuation { device, sequence }) }
     }
 
+    /// Fault fixtures only (`fixture`): replaces the held event at `signed`'s position with it,
+    /// unchecked — a tampered or re-sealed copy this log will then send to a peer as if it were
+    /// sound.
+    #[doc(hidden)]
+    pub fn fault_replace(&mut self, signed: SignedEnvelope) {
+        let (device, sequence) = (signed.envelope.device_id.clone(), signed.envelope.sequence as usize);
+        let chain = self.chains.get_mut(&device).expect("the fault names a held chain");
+        let clock = self.clocks[&chain[sequence].envelope.hash].clone();
+        self.clocks.insert(signed.envelope.hash.clone(), clock);
+        chain[sequence] = signed;
+    }
+
+    /// Fault fixtures only (`fixture`): forgets `device`'s events from `sequence` on, as a device
+    /// restored from an old backup has.
+    #[doc(hidden)]
+    pub fn fault_truncate(&mut self, device: &DeviceId, sequence: u64) {
+        if let Some(chain) = self.chains.get_mut(device) {
+            for dropped in chain.drain(sequence as usize..) {
+                self.clocks.remove(&dropped.envelope.hash);
+            }
+            if chain.is_empty() {
+                self.chains.remove(device);
+            }
+        }
+    }
+
     fn parents_held(&self, envelope: &EventEnvelope) -> bool {
         envelope.parent_hashes.iter().all(|parent| self.clocks.contains_key(parent))
     }

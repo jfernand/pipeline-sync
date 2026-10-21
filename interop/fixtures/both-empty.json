@@ -1,0 +1,37 @@
+{
+  "description": "Neither device has written anything.",
+  "devices": {
+    "a": {
+      "id": "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e",
+      "secret": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    "b": {
+      "id": "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f",
+      "secret": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+    }
+  },
+  "steps": [],
+  "expect": {
+    "a": {
+      "sequences": {
+        "a": null,
+        "b": null
+      },
+      "diverged": false
+    },
+    "b": {
+      "sequences": {
+        "a": null,
+        "b": null
+      },
+      "diverged": false
+    }
+  },
+  "comparisons": [
+    [
+      "a",
+      "b",
+      "InSync"
+    ]
+  ]
+}

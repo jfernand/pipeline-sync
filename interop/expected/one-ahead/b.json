@@ -1,0 +1,20 @@
+{
+  "device": "b",
+  "deviceId": "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f",
+  "vector": {
+    "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e": {
+      "sequence": 0,
+      "hash": "bb5d40c67e31b7244c095327e71eae89d014df86e68c3fb4de60babc6c814cc7"
+    }
+  },
+  "chains": {
+    "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e": [
+      "bb5d40c67e31b7244c095327e71eae89d014df86e68c3fb4de60babc6c814cc7"
+    ]
+  },
+  "diverged": false,
+  "frontier": [
+    "bb5d40c67e31b7244c095327e71eae89d014df86e68c3fb4de60babc6c814cc7"
+  ],
+  "errors": []
+}
