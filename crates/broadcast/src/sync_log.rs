@@ -7,12 +7,15 @@
 //! entry ([`compare`]) says what each side has to fetch. Whether two sides have *diverged* is a
 //! property of what's held, not of the vectors: once both have fetched each other's events their
 //! vectors are equal, but the writes are still concurrent. [`SyncLog::is_diverged`] answers it from
-//! the causal parents every event carries (§ Causal parents).
+//! the causal parents every event carries (§ Causal parents). A divergence ends with a resolution
+//! event ([`SyncLog::resolve`], step 5), and [`SyncLog::superseded`] says which events the fold
+//! then skips.
 
 use crate::envelope::{DeviceId, EventEnvelope, Hash};
+use crate::resolution::{Resolution, effective_supersessions};
 use iroh::{PublicKey, SecretKey, Signature};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// An envelope and its author's signature over its hash.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -92,6 +95,18 @@ pub enum AppendError {
     /// The batch left it unappendable: the events before it in its chain, or an event it names as
     /// a parent, never arrived.
     Missing { device: DeviceId, sequence: u64 },
+    /// It's a resolution that supersedes an event outside its own causal past.
+    Resolution { hash: Hash },
+}
+
+/// Why a resolution couldn't be made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ResolveError {
+    /// No event of the device to adopt is held, or it's this device.
+    NothingToAdopt { device: DeviceId },
+    /// This device's head and the adopted device's aren't concurrent: one already includes the
+    /// other, so there's nothing to resolve between them.
+    NotDiverged { device: DeviceId },
 }
 
 /// A device's log of every device's chain: its own, which it signs and appends to, and the ones it
@@ -188,7 +203,64 @@ impl SyncLog {
                 }
             }
         }
-        let sequence = own.map_or(0, |e| e.sequence + 1);
+        self.seal_and_hold(parents, payload, timestamp_epoch_millis)
+    }
+
+    /// Resolves a divergence by making this device look like `adopt` (design § Resolving a
+    /// divergence): appends a resolution event whose parents are this device's head and `adopt`'s,
+    /// and which supersedes every event in this device's causal past that isn't in `adopt`'s.
+    /// Nothing is deleted.
+    pub fn resolve(&mut self, adopt: &DeviceId, timestamp_epoch_millis: u64) -> Result<SignedEnvelope, ResolveError> {
+        let theirs = match self.chains.get(adopt) {
+            Some(chain) if *adopt != self.device => chain.last().expect("chains are never empty").envelope.hash.clone(),
+            _ => return Err(ResolveError::NothingToAdopt { device: adopt.clone() }),
+        };
+        let not_diverged = || ResolveError::NotDiverged { device: adopt.clone() };
+        let own = self.chains.get(&self.device).and_then(|chain| chain.last()).map(|s| s.envelope.hash.clone()).ok_or_else(not_diverged)?;
+        if self.precedes(&own, &theirs) || self.precedes(&theirs, &own) {
+            return Err(not_diverged());
+        }
+        let (own_clock, their_clock) = (&self.clocks[&own].1, &self.clocks[&theirs].1);
+        let supersedes = own_clock
+            .iter()
+            .flat_map(|(device, &count)| {
+                let kept = their_clock.get(device).copied().unwrap_or(0).min(count);
+                self.chains[device][kept as usize..count as usize].iter().map(|s| s.envelope.hash.clone())
+            })
+            .collect();
+        let payload = Resolution { adopts: adopt.clone(), supersedes }.to_payload();
+        Ok(self.seal_and_hold(vec![own, theirs], payload, timestamp_epoch_millis))
+    }
+
+    /// The events the fold skips: every one listed by a resolution that isn't itself skipped. By
+    /// device, then sequence.
+    pub fn superseded(&self) -> Vec<Hash> {
+        let mut resolutions: Vec<(&Hash, Resolution, u64)> = self
+            .chains
+            .values()
+            .flatten()
+            .filter_map(|s| {
+                let resolution = Resolution::parse(&s.envelope.payload)?;
+                let past: u64 = self.clocks[&s.envelope.hash].1.values().sum();
+                Some((&s.envelope.hash, resolution, past))
+            })
+            .collect();
+        // An event's causal past is larger than any of its ancestors', so the largest first puts
+        // every resolution before those it could list.
+        resolutions.sort_by_key(|(_, _, past)| std::cmp::Reverse(*past));
+        let skipped: HashSet<Hash> = effective_supersessions(resolutions.iter().map(|(hash, resolution, _)| (*hash, resolution)));
+        self.chains.values().flatten().map(|s| &s.envelope.hash).filter(|hash| skipped.contains(*hash)).cloned().collect()
+    }
+
+    /// Whether `earlier` is in `later`'s causal past (or is it).
+    fn precedes(&self, earlier: &Hash, later: &Hash) -> bool {
+        let (device, clock) = &self.clocks[earlier];
+        let sequence = clock[device] - 1;
+        self.clocks[later].1.get(device).copied().unwrap_or(0) > sequence
+    }
+
+    fn seal_and_hold(&mut self, parents: Vec<Hash>, payload: String, timestamp_epoch_millis: u64) -> SignedEnvelope {
+        let sequence = self.chains.get(&self.device).and_then(|chain| chain.last()).map_or(0, |s| s.envelope.sequence + 1);
         let envelope = EventEnvelope::seal(self.device.clone(), sequence, timestamp_epoch_millis, parents, payload);
         let signature = envelope.sign(&self.key).expect("a sealed envelope has a well-formed hash");
         let signed = SignedEnvelope { envelope, signature };
@@ -214,6 +286,7 @@ impl SyncLog {
                 match self.position(&signed.envelope)? {
                     Position::Held => {}
                     Position::Next if self.parents_held(&signed.envelope) => {
+                        self.check_resolution(&signed.envelope)?;
                         self.hold(signed);
                         appended += 1;
                     }
@@ -292,6 +365,14 @@ impl SyncLog {
         }
     }
 
+    /// A resolution may only supersede events in its own causal past: the fold relies on it, and
+    /// a list naming anything else isn't one a device could have made.
+    fn check_resolution(&self, envelope: &EventEnvelope) -> Result<(), AppendError> {
+        let Some(resolution) = Resolution::parse(&envelope.payload) else { return Ok(()) };
+        let in_past = |listed: &Hash| envelope.parent_hashes.iter().any(|parent| self.clocks.contains_key(listed) && self.precedes(listed, parent));
+        if resolution.supersedes.iter().all(in_past) { Ok(()) } else { Err(AppendError::Resolution { hash: envelope.hash.clone() }) }
+    }
+
     fn parents_held(&self, envelope: &EventEnvelope) -> bool {
         envelope.parent_hashes.iter().all(|parent| self.clocks.contains_key(parent))
     }
@@ -320,6 +401,7 @@ enum Position {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resolution::Resolution;
 
     fn device(name: &str) -> DeviceId {
         DeviceId::new(name.into())
@@ -609,6 +691,110 @@ mod tests {
         }
         assert_eq!(phone.vector(), desktop.vector());
         assert_eq!(phone.frontier().len(), 1);
+    }
+
+    // --- resolution ---
+
+    /// A shared event, then the phone's p1 and p2 and the desktop's d1, made apart, then exchanged.
+    fn diverged() -> (SyncLog, SyncLog, [Hash; 2]) {
+        let (mut phone, mut desktop) = pair();
+        write(&mut desktop, "d0");
+        send(&desktop, &mut phone).unwrap();
+        let p1 = write(&mut phone, "p1").envelope.hash;
+        let p2 = write(&mut phone, "p2").envelope.hash;
+        write(&mut desktop, "d1");
+        send(&desktop, &mut phone).unwrap();
+        send(&phone, &mut desktop).unwrap();
+        assert!(phone.is_diverged() && desktop.is_diverged());
+        (phone, desktop, [p1, p2])
+    }
+
+    #[test]
+    fn resolving_supersedes_what_the_adopted_device_never_saw_and_ends_the_divergence() {
+        let (mut phone, desktop, [p1, p2]) = diverged();
+        let held = phone.len();
+        let resolution = phone.resolve(&device("desktop"), 99).unwrap();
+
+        let desktop_head = desktop.events_since(&device("desktop"), 1)[0].envelope.hash.clone();
+        assert_eq!(resolution.envelope.parent_hashes, vec![p2.clone(), desktop_head]);
+        let parsed = Resolution::parse(&resolution.envelope.payload).unwrap();
+        assert_eq!(parsed, Resolution { adopts: device("desktop"), supersedes: vec![p1.clone(), p2.clone()] });
+        assert_eq!(phone.superseded(), vec![p1, p2]);
+        assert_eq!(phone.len(), held + 1, "nothing is deleted");
+        assert!(!phone.is_diverged());
+    }
+
+    #[test]
+    fn the_adopted_device_fast_forwards_to_the_same_superseded_set() {
+        let (mut phone, mut desktop, superseded) = diverged();
+        phone.resolve(&device("desktop"), 99).unwrap();
+        assert_eq!(compare(&desktop.vector(), &phone.vector()), Comparison::Behind);
+        assert_eq!(send(&phone, &mut desktop), Ok(1));
+        assert!(!desktop.is_diverged());
+        assert_eq!(desktop.superseded(), superseded.to_vec());
+        assert_eq!(desktop.vector(), phone.vector());
+
+        // Writes carry on, citing each other, and nothing more is superseded.
+        let d2 = write(&mut desktop, "d2");
+        assert_eq!(d2.envelope.parent_hashes.len(), 2);
+        send(&desktop, &mut phone).unwrap();
+        assert!(!phone.is_diverged());
+        assert_eq!(phone.superseded(), superseded.to_vec());
+    }
+
+    #[test]
+    fn writes_made_while_diverged_are_superseded_too() {
+        let (mut phone, _, [p1, p2]) = diverged();
+        let p3 = write(&mut phone, "p3").envelope.hash;
+        phone.resolve(&device("desktop"), 99).unwrap();
+        assert_eq!(phone.superseded(), vec![p1, p2, p3]);
+    }
+
+    #[test]
+    fn there_is_nothing_to_resolve_unless_both_heads_are_concurrent() {
+        let (mut phone, mut desktop) = pair();
+        assert_eq!(phone.resolve(&device("desktop"), 0), Err(ResolveError::NothingToAdopt { device: device("desktop") }));
+        write(&mut desktop, "d0");
+        send(&desktop, &mut phone).unwrap();
+        assert_eq!(phone.resolve(&device("desktop"), 0), Err(ResolveError::NotDiverged { device: device("desktop") }), "no own events");
+        write(&mut phone, "p0");
+        assert_eq!(phone.resolve(&device("desktop"), 0), Err(ResolveError::NotDiverged { device: device("desktop") }), "ahead");
+        assert_eq!(phone.resolve(&device("phone"), 0), Err(ResolveError::NothingToAdopt { device: device("phone") }));
+    }
+
+    #[test]
+    fn both_resolving_at_once_diverges_again_and_each_takes_the_others_state() {
+        let (mut phone, mut desktop, [p1, p2]) = diverged();
+        let d1 = desktop.events_since(&device("desktop"), 1)[0].envelope.hash.clone();
+        let phone_resolution = phone.resolve(&device("desktop"), 99).unwrap().envelope.hash;
+        let desktop_resolution = desktop.resolve(&device("phone"), 99).unwrap().envelope.hash;
+        send(&phone, &mut desktop).unwrap();
+        send(&desktop, &mut phone).unwrap();
+
+        // Both resolutions count: each side's apart writes are skipped, and they diverge again.
+        assert!(phone.is_diverged() && desktop.is_diverged());
+        assert_eq!(phone.superseded(), vec![d1.clone(), p1.clone(), p2.clone()]);
+        assert_eq!(desktop.superseded(), phone.superseded());
+
+        // Each resolves again, adopting the other's resolution, which superseded its own first
+        // one: that one's list stops counting, and each now folds what the other did.
+        phone.resolve(&device("desktop"), 100).unwrap();
+        desktop.resolve(&device("phone"), 100).unwrap();
+        assert_eq!(phone.superseded(), vec![d1.clone(), phone_resolution]);
+        assert_eq!(desktop.superseded(), vec![desktop_resolution, p1, p2]);
+    }
+
+    #[test]
+    fn a_resolution_superseding_an_event_outside_its_past_is_refused() {
+        let (mut phone, mut desktop) = pair();
+        write(&mut desktop, "d0");
+        send(&desktop, &mut phone).unwrap();
+        let d1 = write(&mut desktop, "d1").envelope.hash;
+        // The phone never held d1, yet lists it.
+        let claim = Resolution { adopts: device("desktop"), supersedes: vec![d1] }.to_payload();
+        let forged = phone.append_local(claim, 0);
+        let refused = desktop.append_remote(vec![forged.clone()]);
+        assert_eq!(refused, Err(AppendError::Resolution { hash: forged.envelope.hash }));
     }
 
     #[test]

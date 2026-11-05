@@ -10,7 +10,7 @@
 //! After a deliberate change, rewrite the golden copies with
 //! `BLESS=1 cargo test -p broadcast --test interop`.
 
-use broadcast::envelope::DeviceId;
+use broadcast::envelope::{DeviceId, Hash};
 use broadcast::fixture::{Expectation, Fixture, NodeResult, comparison_name};
 use broadcast::sync_log::compare;
 use serde_json::json;
@@ -95,7 +95,25 @@ fn check(fixture: &Fixture, name: &str, device: &str, result: &NodeResult, expec
             if let Some(error) = &wanted.error {
                 assert_eq!(actual.error.as_ref().map(|e| &e.kind), error.as_ref(), "{at}: error {:?}", actual.error);
             }
+            if let Some(resolved) = wanted.resolved {
+                assert_eq!(actual.resolution.is_some(), resolved, "{at}: resolved");
+            }
         }
+    }
+    // Every superseded event is held: superseding never deletes.
+    let held: BTreeMap<&Hash, (&DeviceId, u64)> = result
+        .chains
+        .iter()
+        .flat_map(|(owner, hashes)| hashes.iter().enumerate().map(move |(sequence, hash)| (hash, (owner, sequence as u64))))
+        .collect();
+    let mut superseded: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+    for hash in &result.superseded {
+        let (owner, sequence) = held.get(hash).unwrap_or_else(|| panic!("{at}: superseded {hash} isn't held"));
+        let name = fixture.devices.iter().find(|(_, d)| d.id == owner.as_str()).map(|(name, _)| name.clone()).unwrap();
+        superseded.entry(name).or_default().push(*sequence);
+    }
+    if let Some(wanted) = &expectation.superseded {
+        assert_eq!(&superseded, wanted, "{at}: superseded");
     }
     for (owner, hashes) in &result.chains {
         assert_eq!(hashes.last(), result.vector.0.get(owner).map(|entry| &entry.hash), "{at}: the vector names each chain's last event");
@@ -284,6 +302,11 @@ fn every_sync_fixture_syncs_as_it_expects_with_either_side_dialing() {
         let (first, second) = (&run.pair.0, &run.pair.1);
         let one_way = sync_pair(&path, &name, &fixture, first, second);
         let other_way = sync_pair(&path, &name, &fixture, second, first);
+        // Converged sides fold the same: the same events, the same ones superseded.
+        let sides: Vec<&NodeResult> = one_way.values().map(|(result, _)| result).collect();
+        if sides[0].chains == sides[1].chains {
+            assert_eq!(sides[0].superseded, sides[1].superseded, "{name}: converged, so the same events are superseded");
+        }
         for (device, (result, text)) in &one_way {
             let expectation = run.expect.get(device).cloned().unwrap_or_default();
             check(&fixture, &format!("{name} after syncing"), device, result, &expectation);

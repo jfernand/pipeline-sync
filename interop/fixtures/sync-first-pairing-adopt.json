@@ -1,0 +1,108 @@
+{
+  "description": "Two devices in use meet at their first pairing, and b, the new one, is made to look like a: b's two writes are superseded, kept but not folded, and a fast-forwards the resolution.",
+  "devices": {
+    "a": {
+      "id": "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e",
+      "secret": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    "b": {
+      "id": "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f",
+      "secret": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "write": {
+        "device": "b"
+      }
+    },
+    {
+      "write": {
+        "device": "b"
+      }
+    }
+  ],
+  "sync": {
+    "pair": [
+      "a",
+      "b"
+    ],
+    "rounds": 2,
+    "args": {
+      "b": [
+        "--on-diverged",
+        "adopt-remote"
+      ]
+    },
+    "expect": {
+      "a": {
+        "sequences": {
+          "a": 1,
+          "b": 2
+        },
+        "diverged": false,
+        "superseded": {
+          "b": [
+            0,
+            1
+          ]
+        },
+        "rounds": [
+          {
+            "comparison": "Diverged",
+            "received": 2,
+            "sent": 2,
+            "error": null,
+            "resolved": false
+          },
+          {
+            "comparison": "Behind",
+            "received": 1,
+            "sent": 0,
+            "error": null,
+            "resolved": false
+          }
+        ]
+      },
+      "b": {
+        "sequences": {
+          "a": 1,
+          "b": 2
+        },
+        "diverged": false,
+        "superseded": {
+          "b": [
+            0,
+            1
+          ]
+        },
+        "rounds": [
+          {
+            "comparison": "Diverged",
+            "received": 2,
+            "sent": 2,
+            "error": null,
+            "resolved": true
+          },
+          {
+            "comparison": "Ahead",
+            "received": 0,
+            "sent": 1,
+            "error": null,
+            "resolved": false
+          }
+        ]
+      }
+    }
+  }
+}

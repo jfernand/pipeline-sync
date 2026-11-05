@@ -1,0 +1,100 @@
+{
+  "description": "A divergence exchanged and then resolved by a, adopting b's state, without a network; a's resolution reaches b. Both hold every event, neither is diverged, and both supersede a's two apart writes.",
+  "devices": {
+    "a": {
+      "id": "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e",
+      "secret": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    "b": {
+      "id": "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f",
+      "secret": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "exchange": {
+        "devices": [
+          "a",
+          "b"
+        ]
+      }
+    },
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "write": {
+        "device": "b"
+      }
+    },
+    {
+      "exchange": {
+        "devices": [
+          "a",
+          "b"
+        ]
+      }
+    },
+    {
+      "resolve": {
+        "device": "a",
+        "adopt": "b"
+      }
+    },
+    {
+      "exchange": {
+        "devices": [
+          "a",
+          "b"
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "a": {
+      "sequences": {
+        "a": 3,
+        "b": 0
+      },
+      "diverged": false,
+      "superseded": {
+        "a": [
+          1,
+          2
+        ]
+      }
+    },
+    "b": {
+      "sequences": {
+        "a": 3,
+        "b": 0
+      },
+      "diverged": false,
+      "superseded": {
+        "a": [
+          1,
+          2
+        ]
+      }
+    }
+  },
+  "comparisons": [
+    [
+      "a",
+      "b",
+      "InSync"
+    ]
+  ]
+}

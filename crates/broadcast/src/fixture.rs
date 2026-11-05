@@ -10,6 +10,9 @@
 //! A send runs the same checks a sync over the network does, so a fault followed by a send makes
 //! the receiver report the error, here, without a network. Without the send, the faulty data stays
 //! with its holder for a sync to deliver (step 4).
+//!
+//! A `resolve` step appends a resolution event (step 5), so a fixture can start from a divergence
+//! already resolved; the executable's `--on-diverged adopt-remote` resolves one met while syncing.
 
 use crate::envelope::{DeviceId, EventEnvelope, Hash};
 use crate::sync_log::{AppendError, SignedEnvelope, SyncLog, VersionVector};
@@ -74,6 +77,9 @@ pub struct RoundExpectation {
     /// The error's kind; `null` for none. Not checked when left out.
     #[serde(default, deserialize_with = "present")]
     pub error: Option<Option<String>>,
+    /// Whether the side appended a resolution event after the round.
+    #[serde(default)]
+    pub resolved: Option<bool>,
 }
 
 /// Tells a field given as `null` from one left out.
@@ -121,6 +127,14 @@ pub enum Step {
     /// Fault: `holder`'s copy of `device`'s event `sequence` is re-signed with `signer`'s key, its
     /// contents left sound.
     ForgeSignature { holder: String, device: String, sequence: u64, signer: String },
+    /// The device resolves a divergence by adopting `adopt`'s state: it appends a resolution event
+    /// (step 5).
+    Resolve {
+        device: String,
+        adopt: String,
+        #[serde(default)]
+        at: Option<u64>,
+    },
     /// Fault: `device` loses its own events from `sequence` on, as from an old backup, and writes
     /// a new one there — forking its own chain.
     Fork {
@@ -148,6 +162,10 @@ pub struct Expectation {
     /// Each round's report, in order (sync runs only).
     #[serde(default)]
     pub rounds: Option<Vec<RoundExpectation>>,
+    /// The superseded events, as the sequences of each device's chain, by name. A device left
+    /// out has none superseded. Not checked when left out.
+    #[serde(default)]
+    pub superseded: Option<BTreeMap<String, Vec<u64>>>,
 }
 
 /// What a test executable reports about the log it holds, written to `result.json`.
@@ -162,6 +180,9 @@ pub struct NodeResult {
     pub diverged: bool,
     pub frontier: Vec<Hash>,
     pub errors: Vec<ReportedError>,
+    /// The events the fold skips (step 5), by device, then sequence; left out when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub superseded: Vec<Hash>,
     /// Each sync round, in order; none for a load without a network.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rounds: Vec<RoundReport>,
@@ -177,15 +198,20 @@ pub struct RoundReport {
     pub received: usize,
     pub sent: usize,
     pub error: Option<SyncErrorReport>,
-    /// Whether the log is diverged after the round.
+    /// Whether the log is diverged after the round's exchange.
     pub diverged: bool,
+    /// The resolution event `--on-diverged adopt-remote` appended after the round; left out when
+    /// none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<Hash>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncErrorReport {
     /// One of [`ReportedError`]'s kinds, or `forked`, `version`, `interrupted`, `dropped`,
-    /// `protocol`, `connect` or `timeout`.
+    /// `protocol`, `connect`, `timeout` or `resolve` (`--on-diverged adopt-remote` found nothing to
+    /// resolve).
     pub kind: String,
     pub device: Option<DeviceId>,
     pub sequence: Option<u64>,
@@ -233,7 +259,8 @@ pub fn comparison_name(comparison: &crate::sync_log::Comparison) -> &'static str
 pub struct ReportedError {
     /// The fixture step whose send it came from.
     pub step: usize,
-    /// `contents`, `unknown-device`, `signature`, `forked`, `not-a-continuation` or `missing`.
+    /// `contents`, `unknown-device`, `signature`, `forked`, `not-a-continuation`, `missing` or
+    /// `resolution`.
     pub kind: String,
     pub device: Option<DeviceId>,
     pub sequence: Option<u64>,
@@ -251,6 +278,7 @@ impl ReportedError {
                 ("not-a-continuation", Some(device.clone()), Some(*sequence), None)
             }
             AppendError::Missing { device, sequence } => ("missing", Some(device.clone()), Some(*sequence), None),
+            AppendError::Resolution { hash } => ("resolution", None, None, Some(hash.clone())),
         };
         Self { step, kind: kind.into(), device, sequence, hash }
     }
@@ -363,6 +391,14 @@ impl Fixture {
                     signed.signature = signed.envelope.sign(&self.secret(signer)?).expect("sealed");
                     logs.get_mut(holder).unwrap().fault_replace(signed);
                 }
+                Step::Resolve { device, adopt, at } => {
+                    log(&mut logs, device)?;
+                    let adopt = self.device_id(adopt)?;
+                    logs.get_mut(device)
+                        .unwrap()
+                        .resolve(&adopt, at.unwrap_or(default_at))
+                        .map_err(|e| FixtureError(format!("step {index}: {device} can't resolve: {e:?}")))?;
+                }
                 Step::Fork { device, sequence, payload, at } => {
                     log(&mut logs, device)?;
                     let id = self.device_id(device)?;
@@ -436,6 +472,7 @@ impl Loaded {
             diverged: self.log.is_diverged(),
             frontier: self.log.frontier().into_iter().map(|e| e.hash.clone()).collect(),
             errors: self.errors.clone(),
+            superseded: self.log.superseded(),
             rounds: Vec::new(),
         }
     }

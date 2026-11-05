@@ -1,0 +1,125 @@
+{
+  "description": "Both adopt the other's state at once. Each resolves after the first round, so the second finds them diverged again, and each resolves again, adopting the other's resolution: that supersedes its own first one, whose list stops counting, so each now folds what the other had. Every round ends diverged; no event is lost.",
+  "devices": {
+    "a": {
+      "id": "0199f3b4-7c1e-7a10-9f6e-3d2c1b0a9f8e",
+      "secret": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    "b": {
+      "id": "0199f3b4-9e2d-7b20-8a5f-4e3d2c1b0a9f",
+      "secret": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "exchange": {
+        "devices": [
+          "a",
+          "b"
+        ]
+      }
+    },
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "write": {
+        "device": "a"
+      }
+    },
+    {
+      "write": {
+        "device": "b"
+      }
+    }
+  ],
+  "sync": {
+    "pair": [
+      "a",
+      "b"
+    ],
+    "rounds": 2,
+    "args": {
+      "a": [
+        "--on-diverged",
+        "adopt-remote"
+      ],
+      "b": [
+        "--on-diverged",
+        "adopt-remote"
+      ]
+    },
+    "expect": {
+      "a": {
+        "sequences": {
+          "a": 4,
+          "b": 1
+        },
+        "diverged": false,
+        "superseded": {
+          "a": [
+            3
+          ],
+          "b": [
+            0
+          ]
+        },
+        "rounds": [
+          {
+            "comparison": "Diverged",
+            "received": 1,
+            "sent": 2,
+            "error": null,
+            "resolved": true
+          },
+          {
+            "comparison": "Diverged",
+            "received": 1,
+            "sent": 1,
+            "error": null,
+            "resolved": true
+          }
+        ]
+      },
+      "b": {
+        "sequences": {
+          "a": 3,
+          "b": 2
+        },
+        "diverged": false,
+        "superseded": {
+          "a": [
+            1,
+            2
+          ],
+          "b": [
+            1
+          ]
+        },
+        "rounds": [
+          {
+            "comparison": "Diverged",
+            "received": 2,
+            "sent": 1,
+            "error": null,
+            "resolved": true
+          },
+          {
+            "comparison": "Diverged",
+            "received": 1,
+            "sent": 1,
+            "error": null,
+            "resolved": true
+          }
+        ]
+      }
+    }
+  }
+}

@@ -5,6 +5,10 @@
 //! a device of the same fixture (step 4): the listener writes its address to `--addr-file`, and the
 //! dialer reads it there and connects, once per round. Either way it writes, to `--dir`,
 //! `log.json` (every held event with its signature) and `result.json` (what the driver checks).
+//!
+//! `--on-diverged` is the merge action a user would choose (step 5). With `adopt-remote`, a round
+//! that leaves the log diverged is followed by a resolution adopting the peer's state, stamped a
+//! second after the latest event held, so every implementation seals the same one.
 //! The Kotlin test executable takes the same arguments and writes the same files.
 
 use broadcast::envelope::DeviceId;
@@ -44,7 +48,8 @@ struct Args {
     /// How many exchanges to run, each on a fresh connection.
     #[arg(long, default_value_t = 1)]
     rounds: usize,
-    /// What to do when the logs have diverged. Only `hold` until resolution exists (step 5).
+    /// What to do when a round leaves the log diverged: wait for the user, or make this device
+    /// look like the peer.
     #[arg(long, value_enum, default_value_t = OnDiverged::Hold)]
     on_diverged: OnDiverged,
     /// Fault: in the first round, close the connection after sending this many events.
@@ -64,6 +69,7 @@ struct Args {
 #[derive(Clone, Copy, ValueEnum)]
 enum OnDiverged {
     Hold,
+    AdoptRemote,
 }
 
 fn parse_skip(text: &str) -> Result<(String, u64), String> {
@@ -96,7 +102,6 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&args.dir)?;
 
     let (loaded, rounds) = if args.listen || args.dial {
-        let OnDiverged::Hold = args.on_diverged;
         let skip = args
             .skip
             .iter()
@@ -154,27 +159,53 @@ async fn sync(
     let mut rounds = Vec::new();
     for round in 0..args.rounds {
         let options = Options { drop_after: if round == 0 { options.drop_after } else { None }, ..options.clone() };
-        let report = match tokio::time::timeout(timeout, one_round(&endpoint, peer.as_ref(), log, &options)).await {
-            Ok(Ok(exchange)) => RoundReport {
-                round,
-                comparison: exchange.comparison.as_ref().map(|c| comparison_name(c).to_string()),
-                received: exchange.received,
-                sent: exchange.sent,
-                error: exchange.error.as_ref().map(SyncErrorReport::new),
-                diverged: false,
-            },
-            Ok(Err(error)) => failed(round, "connect", Some(error.to_string())),
-            Err(_) => failed(round, "timeout", None),
+        let (report, peer_device) = match tokio::time::timeout(timeout, one_round(&endpoint, peer.as_ref(), log, &options)).await {
+            Ok(Ok(exchange)) => (
+                RoundReport {
+                    round,
+                    comparison: exchange.comparison.as_ref().map(|c| comparison_name(c).to_string()),
+                    received: exchange.received,
+                    sent: exchange.sent,
+                    error: exchange.error.as_ref().map(SyncErrorReport::new),
+                    diverged: false,
+                    resolution: None,
+                },
+                exchange.peer,
+            ),
+            Ok(Err(error)) => (failed(round, "connect", Some(error.to_string())), None),
+            Err(_) => (failed(round, "timeout", None), None),
         };
-        let diverged = log.lock().unwrap().is_diverged();
-        rounds.push(RoundReport { diverged, ..report });
+        let mut log = log.lock().unwrap();
+        let mut report = RoundReport { diverged: log.is_diverged(), ..report };
+        if let (OnDiverged::AdoptRemote, true, None, Some(peer)) = (args.on_diverged, report.diverged, &report.error, peer_device) {
+            let at = latest_timestamp(&log) + 1000;
+            match log.resolve(&peer, at) {
+                Ok(resolution) => report.resolution = Some(resolution.envelope.hash),
+                Err(error) => report.error = Some(SyncErrorReport::kind("resolve", Some(format!("{error:?}")))),
+            }
+        }
+        rounds.push(report);
     }
     endpoint.close().await;
     Ok(rounds)
 }
 
 fn failed(round: usize, kind: &str, detail: Option<String>) -> RoundReport {
-    RoundReport { round, comparison: None, received: 0, sent: 0, error: Some(SyncErrorReport::kind(kind, detail)), diverged: false }
+    RoundReport {
+        round,
+        comparison: None,
+        received: 0,
+        sent: 0,
+        error: Some(SyncErrorReport::kind(kind, detail)),
+        diverged: false,
+        resolution: None,
+    }
+}
+
+/// The latest timestamp of any event held.
+fn latest_timestamp(log: &SyncLog) -> u64 {
+    let vector = log.vector();
+    vector.0.keys().flat_map(|device| log.events_since(device, 0)).map(|s| s.envelope.timestamp_epoch_millis).max().unwrap_or(0)
 }
 
 /// Dials the peer (or accepts its connection) and runs one exchange on it.
