@@ -108,10 +108,12 @@ impl EventEnvelope {
     }
 
     /// Whether this envelope's hash is the one its contents produce. False for one altered after
-    /// it was sealed, and for a device id containing `|`, the one field that could otherwise shift
-    /// a boundary in the encoding — the same rule as the app's `verify()`.
+    /// it was sealed, and for the fields that could shift a boundary in the encoding: a device id
+    /// containing `|`, or a parent that isn't 64 lowercase hex digits — the same rule as the app's
+    /// `verify()`.
     pub fn verify(&self) -> bool {
         !self.device_id.0.contains('|')
+            && self.parent_hashes.iter().all(|parent| parent.to_bytes().is_some())
             && self.hash
                 == envelope_hash(
                     &self.device_id,
@@ -142,14 +144,21 @@ impl EventEnvelope {
 mod tests {
     use super::*;
 
+    fn sealed(parents: Vec<Hash>, payload: &str) -> EventEnvelope {
+        EventEnvelope::seal(DeviceId::new("device-a".into()), 3, 1000, parents, payload.into())
+    }
+
+    /// Its parents aren't hashes, so it pins the hash, not `verify`.
     fn golden() -> EventEnvelope {
-        EventEnvelope::seal(
-            DeviceId::new("device-a".into()),
-            3,
-            1000,
-            vec![Hash::new("abc".into()), Hash::new("def".into())],
-            r#"{"type":"x","note":"café"}"#.into(),
-        )
+        sealed(vec![Hash::new("abc".into()), Hash::new("def".into())], r#"{"type":"x","note":"café"}"#)
+    }
+
+    fn parent_a() -> Hash {
+        Hash::new("a".repeat(64))
+    }
+
+    fn parent_b() -> Hash {
+        Hash::new("0123456789abcdef".repeat(4))
     }
 
     #[test]
@@ -159,17 +168,18 @@ mod tests {
             golden().hash.as_str(),
             "43f813844e8cc8d052c5f03a8c69e5a3903729589bac124f7b8d30709f1995a1"
         );
-        assert!(golden().verify());
+        assert!(!golden().verify());
     }
 
     #[test]
     fn changing_any_part_breaks_the_hash() {
-        let sealed = golden();
+        let sealed = sealed(vec![parent_a(), parent_b()], r#"{"type":"x","note":"café"}"#);
+        assert!(sealed.verify());
         let altered = [
             EventEnvelope { payload: r#"{"type":"x","note":"cafe"}"#.into(), ..sealed.clone() },
-            EventEnvelope { parent_hashes: vec![Hash::new("abc".into())], ..sealed.clone() },
+            EventEnvelope { parent_hashes: vec![parent_a()], ..sealed.clone() },
             EventEnvelope {
-                parent_hashes: vec![Hash::new("def".into()), Hash::new("abc".into())],
+                parent_hashes: vec![parent_b(), parent_a()],
                 ..sealed.clone()
             },
             EventEnvelope { sequence: 4, ..sealed.clone() },
@@ -186,6 +196,26 @@ mod tests {
     fn a_device_id_that_could_shift_a_boundary_never_verifies() {
         let ambiguous = EventEnvelope::seal(DeviceId::new("device-a|3".into()), 1000, 0, vec![], "{}".into());
         assert!(!ambiguous.verify());
+    }
+
+    #[test]
+    fn a_parent_that_could_shift_a_boundary_never_verifies() {
+        let (a, b) = (parent_a(), parent_b());
+
+        let apart = sealed(vec![a.clone(), b.clone()], "{}");
+        let joined = sealed(vec![Hash::new(format!("{a},{b}"))], "{}");
+        assert_eq!(apart.hash, joined.hash);
+        assert!(apart.verify());
+        assert!(!joined.verify());
+
+        let sound = sealed(vec![a.clone()], "start,|rest");
+        let swallowed = sealed(vec![Hash::new(format!("{a},|start"))], "rest");
+        assert_eq!(sound.hash, swallowed.hash);
+        assert!(sound.verify());
+        assert!(!swallowed.verify());
+
+        assert!(!sealed(vec![Hash::new("A".repeat(64))], "{}").verify());
+        assert!(!sealed(vec![Hash::new("a".repeat(63))], "{}").verify());
     }
 
     #[test]
