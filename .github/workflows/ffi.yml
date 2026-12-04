@@ -109,7 +109,7 @@ jobs:
   macos:
     name: macOS aarch64 and x86_64
     # One Apple Silicon runner builds both: Xcode's SDK links either architecture.
-    runs-on: macos-14
+    runs-on: macos-latest
     env:
       # The oldest macOS the app's desktop runtime supports.
       MACOSX_DEPLOYMENT_TARGET: "11.0"
